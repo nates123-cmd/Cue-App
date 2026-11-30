@@ -1,10 +1,7 @@
-import { useMemo, useState } from 'react'
-import { Masthead } from '../components/Masthead'
-import { Mono, ProgressCard, btnTextChip } from '../components/primitives'
-import { TypeIcon } from '../components/TypeIcon'
+import { useMemo } from 'react'
+import { Mono, ProgressCard } from '../components/primitives'
 import { DragList } from '../components/DragList'
 import { shortlistOf } from '../lib/items'
-import { TYPE_META, TYPE_ORDER } from '../lib/meta'
 import { LibraryRow } from './Library'
 
 // Reorder a filtered view without disturbing the rows the filter is hiding.
@@ -22,22 +19,17 @@ export function mergeFilteredOrder(fullIds, visibleIds) {
   return next
 }
 
-export const ActivePage = ({ items, onBump, onFinish, onOpenItem, onReorderShortlist, onDropFromShortlist }) => {
-  const [typeFilter, setTypeFilter] = useState('all')
-  const active = items.filter((i) => i.status === 'active')
+// The "Now" view of the Log: what is in progress, then the Up Next shortlist.
+// It has no masthead and no filter of its own; the Log page owns both and hands
+// the type filter down, so one filter means the same thing in every view.
+export const NowView = ({ items, typeFilter = 'all', onBump, onFinish, onOpenItem, onReorderShortlist, onDropFromShortlist }) => {
+  const filtering = typeFilter !== 'all'
+  const allActive = items.filter((i) => i.status === 'active')
+  const active = filtering ? allActive.filter((i) => i.type === typeFilter) : allActive
   // The shortlist, not a blind slice of the queue. The 100+ item backlog stays
   // in Library; this is the small ordered surface you actually look at.
   const upNext = useMemo(() => shortlistOf(items), [items])
-
-  // Only offer a chip for a type that is actually on the shortlist — a row of
-  // dead filters on a six-item list is noise.
-  const presentTypes = useMemo(() => {
-    const s = new Set(upNext.map((i) => i.type))
-    return TYPE_ORDER.filter((t) => s.has(t))
-  }, [upNext])
-
-  const shown = typeFilter === 'all' ? upNext : upNext.filter((i) => i.type === typeFilter)
-  const filtering = typeFilter !== 'all'
+  const shown = filtering ? upNext.filter((i) => i.type === typeFilter) : upNext
 
   const reorder = (visibleIds) => {
     if (!onReorderShortlist) return
@@ -45,29 +37,14 @@ export const ActivePage = ({ items, onBump, onFinish, onOpenItem, onReorderShort
     onReorderShortlist(filtering ? mergeFilteredOrder(fullIds, visibleIds) : visibleIds)
   }
 
-  const chip = (key, label, icon) => (
-    <button key={key} onClick={() => setTypeFilter(key)} style={{
-      ...btnTextChip(typeFilter === key), flexShrink: 0,
-      display: 'inline-flex', alignItems: 'center', gap: 6,
-    }}>
-      {icon}
-      {label}
-    </button>
-  )
-
   return (
-    <div>
-      <Masthead
-        kicker={`In progress · ${active.length}`}
-        title="What we're in the middle of"
-      />
       <div style={{ padding: '16px 20px 120px', display: 'flex', flexDirection: 'column', gap: 16 }}>
         {active.length === 0 ? (
           <div style={{
             padding: '40px 24px', textAlign: 'center', border: '1px dashed var(--hairline-strong)',
             borderRadius: 4, color: 'var(--muted)',
           }}>
-            <Mono size={10} dim>Nothing currently</Mono>
+            <Mono size={10} dim>{filtering && allActive.length > 0 ? 'Nothing of this kind right now' : 'Nothing currently'}</Mono>
             <div style={{
               fontFamily: 'var(--display)', fontWeight: 700, fontSize: 22,
               marginTop: 10, color: 'var(--text-soft)',
@@ -88,16 +65,6 @@ export const ActivePage = ({ items, onBump, onFinish, onOpenItem, onReorderShort
               <Mono size={9} dim>{filtering ? `${shown.length} of ${upNext.length}` : upNext.length}</Mono>
             )}
           </div>
-
-          {presentTypes.length > 1 && (
-            <div style={{
-              display: 'flex', gap: 6, overflowX: 'auto',
-              marginLeft: -2, marginRight: -2, padding: 2, scrollbarWidth: 'none',
-            }}>
-              {chip('all', 'All', null)}
-              {presentTypes.map((t) => chip(t, TYPE_META[t].plural, <TypeIcon type={t} size={11} weight={1.4} />))}
-            </div>
-          )}
 
           {upNext.length === 0 ? (
             <div style={{
@@ -123,6 +90,5 @@ export const ActivePage = ({ items, onBump, onFinish, onOpenItem, onReorderShort
           )}
         </div>
       </div>
-    </div>
   )
 }

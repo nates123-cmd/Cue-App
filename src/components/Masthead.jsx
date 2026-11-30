@@ -106,7 +106,8 @@ export const BottomNav = ({ page, onChange, activeCount }) => {
   const items = [
     { id: 'recs', label: 'Recs', glyph: <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"><path d="M12 3l2.1 5.5L20 10l-5.9 1.5L12 17l-2.1-5.5L4 10l5.9-1.5z" /><path d="M18.5 16.5l.7 1.8 1.8.7-1.8.7-.7 1.8-.7-1.8-1.8-.7 1.8-.7z" /></svg> },
     { id: 'library', label: 'Library', glyph: <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round"><path d="M4 5h6v14H4zM10 5h4v14h-4zM14 5l5 1.5-3 13.5-5-1.5" /></svg> },
-    { id: 'active', label: 'Active', glyph: <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round"><circle cx="12" cy="12" r="3.5" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="8" /></svg> },
+    // The Log: in progress now, finished lately, the year. Lines on a page.
+    { id: 'log', label: 'Log', glyph: <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round"><circle cx="5" cy="7" r="1.6" fill="currentColor" stroke="none"/><path d="M9.5 7H20M5 12.5v0M9.5 12.5H20M5 18v0M9.5 18H17" /><circle cx="5" cy="12.5" r="1" fill="currentColor" stroke="none"/><circle cx="5" cy="18" r="1" fill="currentColor" stroke="none"/></svg> },
   ]
   return (
     <nav style={{
@@ -130,7 +131,7 @@ export const BottomNav = ({ page, onChange, activeCount }) => {
           }}>
             <span style={{ position: 'relative' }}>
               {it.glyph}
-              {it.id === 'active' && activeCount > 0 && (
+              {it.id === 'log' && activeCount > 0 && (
                 <span style={{
                   position: 'absolute', top: -3, right: -8,
                   fontFamily: 'var(--ui)', fontSize: 8.5,

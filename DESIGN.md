@@ -78,6 +78,7 @@ Instrument Sans (crisper, body ran wide), C Bricolage Grotesque headlines
 - **Text tab strip**: 14px grotesk, idle in `--muted`, live in `--text` with a 2px signal underline.
 - **Buttons and chips**: filled `--paper-soft` blocks, 3px corners, sentence case. `--signal` fill for the single primary action.
 - **`PickCard`**: signal band, `--note` italic "Amanda's pick" left, "Saved Sep 12" caps right.
+- **Month bars** (Log, Year in review): twelve flat `--muted` bars, count above, initial below. The picked month is the only `--signal` one. No axis, no gridlines, no legend.
 - **`CueMark`**: three flat dots (signal, soft, muted) + "Cue" in the grotesk.
 
 ## Banned

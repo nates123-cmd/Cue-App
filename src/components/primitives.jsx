@@ -584,8 +584,9 @@ export const ProgressCard = ({ item, onBump, onFinish }) => {
   } else if (item.type === 'tv') {
     const cur = ((ext.current_season || 1) - 1) * (ext.episodes_total / (ext.seasons || 1)) + (ext.current_episode || 0)
     progress = {
-      current: `S${ext.current_season} · E${ext.current_episode}`,
-      total: `of ${ext.seasons} season${ext.seasons > 1 ? 's' : ''}`,
+      // Rows that were never bumped carry none of these; say S1 E0, not "Sundefined".
+      current: `S${ext.current_season || 1} · E${ext.current_episode || 0}`,
+      total: ext.seasons ? `of ${ext.seasons} season${ext.seasons > 1 ? 's' : ''}` : '',
       pct: ext.episodes_total ? cur / ext.episodes_total : 0,
       label: 'episode',
     }
