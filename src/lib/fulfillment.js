@@ -21,17 +21,26 @@
 //               reaches `delivered` (with `url`) only for book_delivery=abs
 //   place     — epub indexed by epubpos + published to `reading_books`, so the
 //               Place PWA can push a reading position to the X4 / audiobook
+//   sync      — opt-in, per book: whisper transcript of the audiobook + map,
+//               so the Kindle (KOReader) and Audiobookshelf follow each other
+//               to the sentence. Nate asks for it with the Sync button once
+//               both the ebook and audiobook are on the box; that stamps
+//               `recommendations.sync_requested_at`, and reading-sync's poller
+//               owns the leg from there: queued -> transcribing (pct, eta_min)
+//               -> ready | failed. Without it, sync still runs but the audio
+//               side is a chapter-level estimate.
 //   download  — movie/tv equivalent (single leg, Radarr/Sonarr)
 
 // Tone drives colour. 'go' is in-flight, 'done' landed, 'fail' needs Nate.
 const TONES = { wait: 'wait', go: 'go', done: 'done', fail: 'fail' }
 
-const LEG_ORDER = ['ebook', 'audiobook', 'place', 'download']
+const LEG_ORDER = ['ebook', 'audiobook', 'place', 'sync', 'download']
 
 const LEG_LABEL = {
   ebook: 'Ebook',
   audiobook: 'Audiobook',
   place: 'Place',
+  sync: 'Sync',
   download: 'Download',
 }
 
@@ -40,6 +49,7 @@ const LEG_SHORT = {
   ebook: 'Ebook',
   audiobook: 'Audio',
   place: 'Place',
+  sync: 'Sync',
   download: 'DL',
 }
 
@@ -60,6 +70,8 @@ export function legBadge(key, leg) {
   // through the public proxy); only the ABS delivery path sets it.
   const url = typeof leg.url === 'string' && /^https?:\/\//.test(leg.url) ? leg.url : null
   const mk = (label, tone, title) => ({ key, label, short, tone, title: title || label, at, pct, url })
+
+  if (key === 'sync') return syncBadge(leg, mk, pct)
 
   switch (leg.state) {
     case 'searching':
@@ -87,11 +99,57 @@ export function legBadge(key, leg) {
   }
 }
 
+// The sync leg speaks for itself: it is about the PAIR (Kindle + audio), not
+// one copy, so it never reads as "Sync downloaded".
+function syncBadge(leg, mk, pct) {
+  const eta = Number(leg.eta_min)
+  const etaTxt = Number.isFinite(eta) && eta > 0
+    ? ` · about ${eta >= 90 ? `${Math.round(eta / 60)} h` : `${Math.round(eta)} min`} left`
+    : ''
+  switch (leg.state) {
+    case 'queued':
+      return mk('Sync queued', TONES.wait, leg.detail || 'Waiting its turn to transcribe the audiobook')
+    case 'transcribing':
+      return mk(pct != null ? `Syncing ${pct}%` : 'Syncing', TONES.go, `Transcribing the audiobook${etaTxt}`)
+    case 'ready':
+      return mk('Synced', TONES.done, leg.detail || 'Kindle and audiobook follow each other to the sentence')
+    case 'failed':
+      return mk('Sync failed', TONES.fail, leg.detail || 'Transcript failed')
+    default:
+      return mk(`Sync ${leg.state}`, TONES.wait)
+  }
+}
+
+// The leg as the card should show it. Between the tap and the box's first
+// stamp (up to a minute) the row has `sync_requested_at` but no leg yet; show
+// it as queued so the tap visibly did something. A retry after a failure is a
+// request newer than the failed stamp.
+function effectiveSyncLeg(item) {
+  const leg = item?.fulfillment?.sync
+  const req = item?.sync_requested_at
+  if (!req) return leg
+  const newer = !leg || (leg.state === 'failed' && (!leg.at || Date.parse(req) > Date.parse(leg.at)))
+  return newer ? { state: 'queued', at: req } : leg
+}
+
+const HAVE = new Set(['downloaded', 'delivered'])
+
+// Sync is offered only when it can actually run: both copies are on the box,
+// and nothing is queued, running or done already (a failure can be retried).
+export function canSync(item) {
+  if (!item || item.type !== 'book') return false
+  const f = item.fulfillment
+  if (!f || typeof f !== 'object') return false
+  if (!HAVE.has(f.ebook?.state) || !HAVE.has(f.audiobook?.state)) return false
+  const leg = effectiveSyncLeg(item)
+  return !leg || leg.state === 'failed'
+}
+
 // All badges for an item, in a stable order so they don't shuffle between polls.
 export function fulfillmentBadges(item) {
   const f = item?.fulfillment
   if (!f || typeof f !== 'object') return []
-  return LEG_ORDER.map((k) => legBadge(k, f[k])).filter(Boolean)
+  return LEG_ORDER.map((k) => legBadge(k, k === 'sync' ? effectiveSyncLeg(item) : f[k])).filter(Boolean)
 }
 
 // True once every attempted leg has landed — used to decide whether the card

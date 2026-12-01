@@ -8,7 +8,7 @@
 // as in-flight.
 import { describe, it, expect } from 'vitest'
 import {
-  fulfillmentBadges, hasFulfillment, initialFulfillment, isFullyFulfilled, legBadge,
+  canSync, fulfillmentBadges, hasFulfillment, initialFulfillment, isFullyFulfilled, legBadge,
 } from '../src/lib/fulfillment.js'
 
 describe('legBadge — one pipeline leg → one badge', () => {
@@ -140,5 +140,49 @@ describe('initialFulfillment — the optimistic stamp on push', () => {
   it('renders as in-flight, never as landed', () => {
     expect(isFullyFulfilled({ fulfillment: initialFulfillment('book') })).toBe(false)
     expect(fulfillmentBadges({ fulfillment: initialFulfillment('book') })).toHaveLength(3)
+  })
+})
+
+describe('sync leg — opt-in Kindle <-> audiobook transcript', () => {
+  const both = { ebook: { state: 'delivered' }, audiobook: { state: 'downloaded' } }
+  const book = (extra = {}) => ({ type: 'book', fulfillment: { ...both }, ...extra })
+
+  it('offers Sync only when the ebook AND audiobook are on the box', () => {
+    expect(canSync(book())).toBe(true)
+    expect(canSync({ type: 'book', fulfillment: { ebook: { state: 'delivered' }, audiobook: { state: 'downloading', pct: 40 } } })).toBe(false)
+    expect(canSync({ type: 'book', fulfillment: { ebook: { state: 'delivered' } } })).toBe(false)
+    expect(canSync({ type: 'movie', fulfillment: both })).toBe(false)
+  })
+
+  it('hides Sync once asked, while running, and once done', () => {
+    expect(canSync(book({ sync_requested_at: '2026-12-01T23:00:00Z' }))).toBe(false)
+    expect(canSync(book({ fulfillment: { ...both, sync: { state: 'transcribing', pct: 12 } } }))).toBe(false)
+    expect(canSync(book({ fulfillment: { ...both, sync: { state: 'ready' } } }))).toBe(false)
+  })
+
+  it('offers a retry after a failure, until the retry is asked', () => {
+    const failed = { ...both, sync: { state: 'failed', at: '2026-12-01T10:00:00Z', detail: 'whisper produced 0 words' } }
+    expect(canSync(book({ fulfillment: failed, sync_requested_at: '2026-12-01T09:00:00Z' }))).toBe(true)
+    expect(canSync(book({ fulfillment: failed, sync_requested_at: '2026-12-01T11:00:00Z' }))).toBe(false)
+  })
+
+  it('shows the tap as queued before the box has stamped anything', () => {
+    const s = fulfillmentBadges(book({ sync_requested_at: '2026-12-01T23:00:00Z' })).find((b) => b.key === 'sync')
+    expect(s.label).toBe('Sync queued')
+    expect(s.tone).toBe('wait')
+  })
+
+  it('reads progress, done and failure in its own words', () => {
+    const t = legBadge('sync', { state: 'transcribing', pct: 37.4, eta_min: 200 })
+    expect(t.label).toBe('Syncing 37%')
+    expect(t.tone).toBe('go')
+    expect(t.title).toContain('3 h left')
+    expect(legBadge('sync', { state: 'ready' }).label).toBe('Synced')
+    expect(legBadge('sync', { state: 'ready' }).tone).toBe('done')
+    expect(legBadge('sync', { state: 'failed' }).tone).toBe('fail')
+  })
+
+  it('never appears on a book nobody asked to sync', () => {
+    expect(fulfillmentBadges(book()).some((b) => b.key === 'sync')).toBe(false)
   })
 })

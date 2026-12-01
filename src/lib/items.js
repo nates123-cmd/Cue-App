@@ -119,6 +119,9 @@ function recToItem(r) {
     // reading-sync). App-side writes are limited to the optimistic stamp on
     // push; everything after that is the box's to say.
     fulfillment: r.fulfillment && typeof r.fulfillment === 'object' ? r.fulfillment : {},
+    // Opt-in Kindle <-> audiobook sync (the Sync button). The box owns the
+    // resulting `fulfillment.sync` leg; this column is only the ask.
+    sync_requested_at: r.sync_requested_at ?? null,
     cover_kind: r.cover_kind || defaultCoverKind(type),
     created_at: r.created_at,
     started_at: r.started_at,
@@ -411,6 +414,7 @@ function patchToDb(patch) {
     title: 'title',
     links: 'where_to_find',
     fulfillment: 'fulfillment',
+    sync_requested_at: 'sync_requested_at',
   }
   // Map nested enrichment.synopsis → recommendations.summary, if present.
   const out = {}
