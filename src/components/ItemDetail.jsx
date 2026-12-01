@@ -11,7 +11,7 @@ import { RecommenderPicker } from './RecommenderPicker'
 import { EditableField } from './EditableField'
 import { enrich, pickSeason, seasonsFor } from '../lib/enrichment'
 import { SeasonPicker } from '../pages/Capture'
-import { fulfillmentBadges } from '../lib/fulfillment'
+import { canSync, fulfillmentBadges } from '../lib/fulfillment'
 import { insightsOf, pushTarget } from '../lib/items'
 
 // The insights an item left you with, kept in Cue (extension.insights) rather
@@ -121,9 +121,10 @@ const PANEL_TONE = {
   fail: 'var(--signal)',
 }
 
-const FulfillmentPanel = ({ item }) => {
+const FulfillmentPanel = ({ item, onSync }) => {
   const badges = fulfillmentBadges(item)
   if (badges.length === 0) return null
+  const offerSync = !!onSync && canSync(item)
   return (
     <div style={{
       display: 'flex', flexDirection: 'column', gap: 8,
@@ -163,6 +164,18 @@ const FulfillmentPanel = ({ item }) => {
           </div>
         </div>
       ))}
+      {/* Opt-in: transcribing an audiobook is hours of CPU on the box, so it
+          only runs for books Nate is actually reading in both forms. */}
+      {offerSync && (
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 6, marginTop: 2 }}>
+          <button onClick={() => onSync(item)} style={{ ...btnGhost, alignSelf: 'flex-start' }}>
+            Sync
+          </button>
+          <span style={{ fontFamily: 'var(--ui)', fontSize: 9, color: 'var(--muted)' }}>
+            Kindle and audiobook follow each other to the sentence. Takes a few hours to set up.
+          </span>
+        </div>
+      )}
     </div>
   )
 }
@@ -456,7 +469,12 @@ export const ItemDetail = ({
 
           {/* Where this title actually ended up. Sticky — the DownloadTray
               forgets a finished push after a day, this doesn't. */}
-          <FulfillmentPanel item={item} />
+          <FulfillmentPanel
+            item={item}
+            onSync={!readOnly && onPatch
+              ? (it) => onPatch(it, { sync_requested_at: new Date().toISOString() })
+              : null}
+          />
 
           {/* Pick the season BEFORE pushing — it's what Sonarr goes and finds. */}
           {item.type === 'tv' && !readOnly && seasons.length > 0 && (
