@@ -56,11 +56,17 @@ export function splitFinished(items) {
   const seen = new Map()
   for (const i of done) {
     const d = finishedDate(i)
-    const key = `${i.type}|${(i.title || '').toLowerCase().trim()}|${d ? dayKey(d) : ''}`
+    const base = `${i.type}|${(i.title || '').toLowerCase().trim()}|${d ? dayKey(d) : ''}`
+    // Two seasons of one show are two finishes; a row with no season on it is
+    // the same show captured twice, and folds into a seasoned row below.
+    const season = i.type === 'tv' ? (i.extension?.season ?? '') : ''
+    const key = `${base}|${season}`
     const prev = seen.get(key)
-    if (!prev || weight(i) > weight(prev.i)) seen.set(key, { i, d })
+    if (!prev || weight(i) > weight(prev.i)) seen.set(key, { i, d, base, season })
   }
-  const unique = Array.from(seen.values())
+  const seasoned = new Set()
+  for (const v of seen.values()) if (v.season !== '') seasoned.add(v.base)
+  const unique = Array.from(seen.values()).filter((v) => v.season !== '' || !seasoned.has(v.base))
   const perDay = new Map()
   for (const { d } of unique) if (d) perDay.set(dayKey(d), (perDay.get(dayKey(d)) || 0) + 1)
   const dated = []

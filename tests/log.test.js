@@ -57,6 +57,13 @@ describe('splitFinished', () => {
     expect(dated[0].id).toBe('x2') // the rated row is the one that speaks
   })
 
+  it('two seasons finished the same day are two; an unseasoned twin folds in', () => {
+    const tv = (id, season) => done(id, at(2026, 11, 28), { title: 'Severance', type: 'tv', extension: season ? { season } : {} })
+    expect(splitFinished([tv('s1', 1), tv('s2', 2)]).dated).toHaveLength(2)
+    expect(splitFinished([tv('s1', 1), tv('n1'), tv('n2')]).dated.map((i) => i.id)).toEqual(['s1'])
+    expect(splitFinished([tv('n1'), tv('n2')]).dated).toHaveLength(1)
+  })
+
   it('a rewatch on another day, or the film of the book, still counts', () => {
     const { dated } = splitFinished([
       done('a', at(2026, 2, 1), { title: 'Dune' }),

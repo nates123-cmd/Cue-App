@@ -82,13 +82,24 @@ const posterGrid = {
 }
 
 // ── Recent ───────────────────────────────────────────────────
-const RecentView = ({ dated, undated, onOpenItem, partner, showUndated, onShowUndated }) => {
+const RecentView = ({ dated, undated, onOpenItem, partner, showUndated, onShowUndated, filteredOut }) => {
   const [limit, setLimit] = useState(RECENT_PAGE)
-  const groups = useMemo(() => groupRecent(dated.slice(0, limit)), [dated, limit])
+  // Group everything, then cut the rows: a month's count is the month's, even
+  // when the page break lands in the middle of it.
+  const groups = useMemo(() => {
+    let left = limit
+    return groupRecent(dated).map((g) => {
+      const rows = g.items.slice(0, Math.max(0, left))
+      left -= rows.length
+      return { ...g, rows }
+    }).filter((g) => g.rows.length > 0)
+  }, [dated, limit])
   if (dated.length === 0 && undated.length === 0) {
     return (
       <div style={{ padding: '16px 20px 120px' }}>
-        <Empty label="Nothing finished yet" line="Finish something and it lands here." />
+        {filteredOut
+          ? <Empty label="Nothing of this kind" line="Nothing finished under this filter." />
+          : <Empty label="Nothing finished yet" line="Finish something and it lands here." />}
       </div>
     )
   }
@@ -97,7 +108,7 @@ const RecentView = ({ dated, undated, onOpenItem, partner, showUndated, onShowUn
       {groups.map((g) => (
         <section key={g.key}>
           <SectionHead title={g.label} right={g.items.length} />
-          {g.items.map((i) => (
+          {g.rows.map((i) => (
             <LogRow key={i.id} item={i} partner={partner} onClick={() => onOpenItem && onOpenItem(i)} />
           ))}
         </section>
@@ -172,13 +183,19 @@ const MonthBars = ({ months, peak, selected, onSelect, lastMonth }) => (
   </div>
 )
 
-const YearView = ({ dated, undatedCount, typeFilter, onSetType, statTypes, partner, onOpenItem, onSeeUndated }) => {
-  const years = useMemo(() => yearsOf(dated), [dated])
-  const [year, setYear] = useState(null)
+const YearView = ({ dated, undatedCount, typeFilter, onSetType, statTypes, partner, onOpenItem, onSeeUndated, year, onSetYear }) => {
+  const now = new Date()
+  // The current year is always on offer once there is any history, so the
+  // masthead's year counter opens the year it names, even when that is zero.
+  const years = useMemo(() => {
+    const ys = yearsOf(dated)
+    return ys.length && !ys.includes(now.getFullYear()) ? [now.getFullYear(), ...ys] : ys
+  }, [dated]) // eslint-disable-line react-hooks/exhaustive-deps
+  const setYear = onSetYear
   const [month, setMonth] = useState(null)
   const [allLoved, setAllLoved] = useState(false)
-  const now = new Date()
-  const y = year != null && years.includes(year) ? year : (years[0] ?? now.getFullYear())
+  // Unpicked: the newest year that has something in it.
+  const y = year != null && years.includes(year) ? year : (yearsOf(dated)[0] ?? now.getFullYear())
   const r = useMemo(() => yearReview(dated, y, { type: typeFilter, partner }), [dated, y, typeFilter, partner])
 
   // A picked month only means something for the year and type it was picked in.
@@ -193,7 +210,9 @@ const YearView = ({ dated, undatedCount, typeFilter, onSetType, statTypes, partn
     )
   }
 
-  const noun = typeFilter === 'all' ? 'finished' : `${metaFor(typeFilter).plural.toLowerCase()} finished`
+  // 'TV' is an acronym; every other plural reads lowercase mid-sentence.
+  const plural = metaFor(typeFilter).plural
+  const noun = typeFilter === 'all' ? 'finished' : `${typeFilter === 'tv' ? plural : plural.toLowerCase()} finished`
   const facts = [
     r.peakMonth != null && `Busiest month ${monthName(r.peakMonth)}, ${r.peak}`,
     r.rated > 0 && `${r.rated} rated`,
@@ -327,6 +346,7 @@ export const LogPage = ({ items, onBump, onFinish, onOpenItem, onReorderShortlis
   const [view, setView] = useState('now')
   const [typeFilter, setTypeFilter] = useState('all')
   const [showUndated, setShowUndated] = useState(false)
+  const [year, setYear] = useState(null)
 
   const { dated, undated } = useMemo(() => splitFinished(items), [items])
 
@@ -363,7 +383,7 @@ export const LogPage = ({ items, onBump, onFinish, onOpenItem, onReorderShortlis
           { label: 'Now', value: nowCount, onClick: () => setView('now') },
           { label: 'Last 7 days', value: week, onClick: () => setView('recent') },
           { label: monthName(now.getMonth()), value: thisMonth, onClick: () => setView('recent') },
-          { label: `${now.getFullYear()}`, value: thisYear, onClick: () => setView('year') },
+          { label: `${now.getFullYear()}`, value: thisYear, onClick: () => { setYear(now.getFullYear()); setView('year') } },
         ]}
       />
 
@@ -416,6 +436,7 @@ export const LogPage = ({ items, onBump, onFinish, onOpenItem, onReorderShortlis
           partner={partner}
           onOpenItem={onOpenItem}
           showUndated={showUndated}
+          filteredOut={typeFilter !== 'all' && dated.length + undated.length > 0}
           onShowUndated={setShowUndated}
         />
       )}
@@ -429,6 +450,8 @@ export const LogPage = ({ items, onBump, onFinish, onOpenItem, onReorderShortlis
           partner={partner}
           onOpenItem={onOpenItem}
           onSeeUndated={seeUndated}
+          year={year}
+          onSetYear={setYear}
         />
       )}
     </div>

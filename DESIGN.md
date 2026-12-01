@@ -105,7 +105,7 @@ Instrument Sans (crisper, body ran wide), C Bricolage Grotesque headlines
 The real app needs auth and live Supabase, so render the real components against
 sample data:
 
-1. Make a scratch `preview.html` at the repo root loading `/src/preview.jsx`, which mounts `LibraryPage`, `ActivePage` and `ItemDetail` inside an `EditionContext.Provider` with the root vars from `App.jsx` and a few items with TMDB poster URLs. Use `?paper=1` for the day ground, `?view=detail|active`.
+1. Make a scratch `preview.html` at the repo root loading `/src/preview.jsx`, which mounts `LibraryPage`, `LogPage` and `ItemDetail` inside an `EditionContext.Provider` with the root vars from `App.jsx` and a few items with TMDB poster URLs. Use `?paper=1` for the day ground, `?view=detail|log`.
 2. `npx vite --port <free port> --strictPort` (5199 is often taken by another app), open it in Chrome at 390px wide, screenshot, critique, fix, look again.
 3. Delete `preview.html` and `src/preview.jsx` before committing.
 

@@ -8,6 +8,7 @@ import { useState } from 'react'
 import { TypeIcon } from './TypeIcon'
 import { fulfillmentBadges } from '../lib/fulfillment'
 import { metaFor, RATING_MAX, TYPE_META } from '../lib/meta'
+import { useEdition } from '../lib/EditionContext'
 
 // ── format / bucket helpers ─────────────────────────────────
 export function formatLength(item) {
@@ -527,7 +528,9 @@ export const SharedMark = ({ item, partner = 'Amanda', size = 9 }) => {
 // it is also the accessible name.
 export const Card = ({ item, onClick }) => {
   const isActive = item.status === 'active'
-  const shared = (item.with || []).length > 0
+  // The login's partner, or null when that UI is switched off for them.
+  const partner = useEdition().partner || null
+  const shared = !!partner && (item.with || []).includes(partner)
   return (
     <div onClick={onClick} role="button" aria-label={item.title} style={{
       cursor: 'pointer', display: 'flex', flexDirection: 'column', gap: 6, minWidth: 0,
@@ -548,7 +551,7 @@ export const Card = ({ item, onClick }) => {
           <Mono size={8.5} style={{ color: 'var(--signal)', fontWeight: 600 }}>Now</Mono>
         ) : null}
         <span style={{ flex: 1 }} />
-        {shared && <SharedMark item={item} size={8.5} />}
+        {shared && <SharedMark item={item} partner={partner} size={8.5} />}
       </div>
       <FulfillmentPills item={item} compact max={2} />
     </div>

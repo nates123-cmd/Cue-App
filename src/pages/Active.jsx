@@ -80,6 +80,10 @@ export const NowView = ({ items, typeFilter = 'all', onBump, onFinish, onOpenIte
                 the queue keeps waiting where it is.
               </div>
             </div>
+          ) : shown.length === 0 ? (
+            <div style={{ padding: '14px 0', color: 'var(--muted)' }}>
+              <Mono size={9.5} dim>Nothing of this kind is up next</Mono>
+            </div>
           ) : (
             <DragList
               items={shown}

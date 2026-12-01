@@ -286,7 +286,12 @@ export function useItems() {
   // Mark done = update recommendations (rating/notes/finished_at) + insert a
   // media_entries row so Ink's log stays coherent.
   const finishItem = useCallback(async (item, { rating = null, note = null, insights = null } = {}) => {
-    const finished_at = new Date().toISOString()
+    const nowDate = new Date()
+    const finished_at = nowDate.toISOString()
+    // The LOCAL day: a 9 PM finish in New York is already tomorrow in UTC, and
+    // slicing the ISO string would log it a day late.
+    const pad = (n) => String(n).padStart(2, '0')
+    const consumed_date = `${nowDate.getFullYear()}-${pad(nowDate.getMonth() + 1)}-${pad(nowDate.getDate())}`
     // Insights are merged into the existing extension rather than replacing it —
     // the extension also carries type-specific state (page counts, tmdb ids).
     const nextExt = insights
@@ -310,7 +315,7 @@ export function useItems() {
     const m = await supabase.from('media_entries').insert({
       title: item.title,
       format: item.type === 'movie' ? 'film' : item.type,
-      consumed_date: finished_at.slice(0, 10),
+      consumed_date,
       rating,
       note,
     })
