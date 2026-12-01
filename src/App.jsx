@@ -13,7 +13,7 @@ import { FinishSheet } from './components/FinishSheet'
 import { PushModeSheet } from './components/PushModeSheet'
 import { RecsPage } from './pages/Recs'
 import { LibraryPage } from './pages/Library'
-import { ActivePage } from './pages/Active'
+import { LogPage } from './pages/Log'
 
 export default function App() {
   const [page, setPage] = useState('library')
@@ -366,8 +366,8 @@ export default function App() {
               onToggleShortlist={toggleShortlist}
             />
           )}
-          {prefs && page === 'active' && (
-            <ActivePage
+          {prefs && page === 'log' && (
+            <LogPage
               items={items}
               onBump={onBump}
               onFinish={onFinishFromActive}
