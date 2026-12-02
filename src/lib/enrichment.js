@@ -65,7 +65,6 @@ Return JSON with this exact shape:
     "runtime_per_ep": 0,
     "genre": "...",
     "rt_critics": 0,
-    "rt_audience": 0,
     "streaming_on": ["service", "service"]
   },
   "image_tone": ["#hex", "#hex"],
@@ -76,7 +75,8 @@ Return JSON with this exact shape:
     { "label": "IMDb" }
   ]
 }
-${SHARED_RULES}`,
+${SHARED_RULES}
+- rt_critics: the Rotten Tomatoes Tomatometer (critics %), only if you actually know it; omit otherwise`,
 
   movie: (title) => `Enrich this movie: "${title}"
 
@@ -90,7 +90,7 @@ Return JSON with this exact shape:
     "director": "...",
     "genre": "...",
     "rt_critics": 0,
-    "rt_audience": 0,
+    "ebert_stars": 0,
     "streaming_on": ["service", "service"]
   },
   "image_tone": ["#hex", "#hex"],
@@ -101,7 +101,11 @@ Return JSON with this exact shape:
     { "label": "IMDb" }
   ]
 }
-${SHARED_RULES}`,
+${SHARED_RULES}
+- rt_critics: the Rotten Tomatoes Tomatometer (critics %), only if you actually know it; omit otherwise
+- ebert_stars: Roger Ebert's OWN star rating (0-4, halves allowed, e.g. 3.5) from his
+  review. Only Roger Ebert himself (he died in April 2013), not other RogerEbert.com
+  critics. Omit unless you are confident he reviewed this film and of the rating.`,
 
   article: (title) => `Enrich this article (title or URL): "${title}"
 
@@ -451,8 +455,16 @@ function mergeJustWatch(merged, jw, type) {
   if (jw.where_to_find?.length) {
     ext.streaming_on = jw.where_to_find.map((w) => w.label)
   }
-  if (jw.scoring?.rt != null) ext.rt_critics = jw.scoring.rt
-  if (jw.scoring?.imdb != null) ext.imdb = jw.scoring.imdb
+  // Scores only from a title/year match: JustWatch's top hit is often a
+  // different, more popular title, and a wrong Tomatometer is worse than none.
+  if (jw._exact !== false) {
+    if (jw.scoring?.rt != null) {
+      ext.rt_critics = jw.scoring.rt
+      ext.rt_certified = !!jw.scoring.rt_certified
+      ext.rt_source = 'justwatch'
+    }
+    if (jw.scoring?.imdb != null) ext.imdb = jw.scoring.imdb
+  }
   if (jw.year) {
     if (type === 'movie') ext.release_year = jw.year
     if (type === 'tv') ext.first_air_year = jw.year
@@ -478,10 +490,10 @@ function mergeJustWatch(merged, jw, type) {
 // needs the show's tmdb_id, which only exists once the lookup resolves.
 async function gatherSources(type, input, season = null) {
   if (type === 'movie' || type === 'tv') {
-    const [tmdb, jw] = await Promise.all([
-      tmdbLookup(input, type).catch(() => null),
-      jwLookup(input).catch(() => null),
-    ])
+    // JustWatch waits on TMDB so it can search by the canonical title + year;
+    // without the year its popularity sort hands back the wrong film's score.
+    const tmdb = await tmdbLookup(input, type).catch(() => null)
+    const jw = await jwLookup(tmdb?.title || input, tmdb?.year).catch(() => null)
     let seasonFacts = null
     if (type === 'tv' && season != null && tmdb?.tmdb_id != null) {
       seasonFacts = await tmdbSeason(tmdb.tmdb_id, season).catch(() => null)
@@ -514,7 +526,33 @@ function applySources(merged, srcs, type) {
   if (srcs.jw) out = mergeJustWatch(out, srcs.jw, type)
   if (srcs.yt) out = mergeYoutube(out, srcs.yt)
   if (srcs.mb) out = mergeMusicBrainz(out, srcs.mb)
+  if (type === 'movie' || type === 'tv') out = settleScores(out)
   return out
+}
+
+// Claude's numbers are recall, not lookup. Its Tomatometer survives only as a
+// fallback when JustWatch had none, flagged `rt_estimated` so the UI can say
+// so. The prompt template's 0 placeholders come back verbatim sometimes, so a
+// 0 from Claude means "didn't know".
+export function settleScores(card) {
+  const ext = { ...(card.extension || {}) }
+  if (ext.rt_source !== 'justwatch') {
+    const n = Number(ext.rt_critics)
+    if (Number.isFinite(n) && n > 0 && n <= 100) {
+      ext.rt_critics = Math.round(n)
+      ext.rt_estimated = true
+    } else {
+      delete ext.rt_critics
+    }
+    delete ext.rt_certified
+  } else {
+    delete ext.rt_estimated
+  }
+  delete ext.rt_audience
+  const e = Number(ext.ebert_stars)
+  if (Number.isFinite(e) && e > 0 && e <= 4) ext.ebert_stars = Math.round(e * 2) / 2
+  else delete ext.ebert_stars
+  return { ...card, extension: ext }
 }
 
 // When the user picked a specific candidate from the disambiguation list,

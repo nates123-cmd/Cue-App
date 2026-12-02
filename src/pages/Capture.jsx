@@ -2,7 +2,7 @@
 // retired when Recs took its nav slot; these building blocks live on.
 import { TypeIcon } from '../components/TypeIcon'
 import {
-  Cover, Mono, RottenScore, SharedMark, Spine, WatchOn,
+  Cover, Mono, CriticScores, SharedMark, Spine, WatchOn,
   btnGhost, btnPrimary,
 } from '../components/primitives'
 import { EditableField } from '../components/EditableField'
@@ -207,9 +207,16 @@ export const DraftCard = ({
             />
           </FieldReveal>
         )}
-        {(draft.type === 'movie' || draft.type === 'tv') && ext.rt_critics != null && (
+        {(draft.type === 'movie' || draft.type === 'tv') && (ext.rt_critics != null || ext.ebert_stars != null) && (
           <FieldReveal delay={580}>
-            <RottenScore critics={ext.rt_critics} audience={ext.rt_audience} />
+            <CriticScores
+              critics={ext.rt_critics}
+              certified={ext.rt_certified}
+              estimated={ext.rt_estimated}
+              ebert={draft.type === 'movie' ? ext.ebert_stars : null}
+              title={draft.title}
+              year={ext.release_year || ext.first_air_year}
+            />
           </FieldReveal>
         )}
         {(draft.type === 'movie' || draft.type === 'tv') && ext.streaming_on && (

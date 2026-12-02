@@ -369,43 +369,65 @@ export const Cover = ({ item }) => {
   return designed
 }
 
-// ── rotten tomatoes mini ─────────────────────────────────────
-export const RottenScore = ({ critics, audience }) => {
-  if (critics == null && audience == null) return null
-  const Stat = ({ label, value }) => {
-    if (value == null) return null
-    const fresh = value >= 60
-    return (
-      <div style={{ display: 'flex', flexDirection: 'column', gap: 6, flex: 1, minWidth: 0 }}>
-        <div style={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', gap: 8 }}>
-          <Mono size={9} dim>{label}</Mono>
-          <div style={{ display: 'flex', alignItems: 'baseline', gap: 4 }}>
-            <span style={{
-              fontFamily: 'var(--display)', fontWeight: 700, fontSize: 22,
-              lineHeight: 1, color: fresh ? 'var(--signal)' : 'var(--muted)', fontWeight: 400,
-            }}>{value}</span>
-            <Mono size={9} dim>%</Mono>
-          </div>
-        </div>
-        <div style={{ position: 'relative', height: 2, background: 'var(--hairline)', borderRadius: 1 }}>
-          <div style={{
-            position: 'absolute', inset: '0 auto 0 0',
-            width: `${value}%`, background: fresh ? 'var(--signal)' : 'var(--muted)',
-            borderRadius: 1,
-          }} />
-        </div>
-      </div>
-    )
-  }
+// ── critics: Rotten Tomatoes first, Roger Ebert when he reviewed it ──────
+// The Tomatometer is the headline number. `estimated` means it came from the
+// model's memory rather than JustWatch, so it gets a ≈ and says so.
+export const ebertStars = (n) => {
+  if (n == null) return ''
+  const full = Math.floor(n)
+  return '★'.repeat(full) + (n - full >= 0.5 ? '½' : '') || '0'
+}
+
+export const ebertSearchUrl = (title, year) =>
+  `https://www.google.com/search?q=${encodeURIComponent(`Roger Ebert review ${title || ''} ${year || ''}`.trim())}`
+
+export const CriticScores = ({ critics, certified, estimated, ebert, title, year }) => {
+  if (critics == null && ebert == null) return null
+  const fresh = critics != null && critics >= 60
+  const verdict = critics == null ? null
+    : certified ? 'Certified Fresh' : fresh ? 'Fresh' : 'Rotten'
+  const color = fresh ? 'var(--signal)' : 'var(--muted)'
   return (
     <div style={{
-      display: 'flex', gap: 18, padding: '12px 14px',
+      display: 'flex', alignItems: 'stretch', gap: 16, padding: '12px 14px',
       border: '1px solid var(--hairline)', borderRadius: 3,
       background: 'color-mix(in oklab, var(--paper) 50%, transparent)',
     }}>
-      <Stat label="Critics" value={critics} />
-      <span style={{ width: 1, background: 'var(--hairline)' }} />
-      <Stat label="Audience" value={audience} />
+      {critics != null && (
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 6, flex: 1.4, minWidth: 0 }}>
+          <Mono size={9} dim>Rotten Tomatoes</Mono>
+          <div style={{ display: 'flex', alignItems: 'baseline', gap: 8 }}>
+            <span style={{
+              fontFamily: 'var(--display)', fontWeight: 700, fontSize: 34,
+              lineHeight: 1, color,
+            }}>{estimated ? '≈' : ''}{critics}<span style={{ fontSize: 18 }}>%</span></span>
+            <Mono size={9} style={{ color }}>{verdict}</Mono>
+          </div>
+          <div style={{ position: 'relative', height: 2, background: 'var(--hairline)', borderRadius: 1 }}>
+            <div style={{
+              position: 'absolute', inset: '0 auto 0 0',
+              width: `${critics}%`, background: color, borderRadius: 1,
+            }} />
+          </div>
+          {estimated && <Mono size={8} dim>From memory, not a live lookup</Mono>}
+        </div>
+      )}
+      {critics != null && ebert != null && <span style={{ width: 1, background: 'var(--hairline)' }} />}
+      {ebert != null && (
+        <a
+          href={ebertSearchUrl(title, year)}
+          target="_blank"
+          rel="noopener noreferrer"
+          style={{ display: 'flex', flexDirection: 'column', gap: 6, flex: 1, minWidth: 0, textDecoration: 'none' }}
+        >
+          <Mono size={9} dim>Roger Ebert ↗</Mono>
+          <span style={{
+            fontFamily: 'var(--display)', fontSize: 24, lineHeight: 1,
+            color: ebert >= 3 ? 'var(--signal)' : 'var(--text-soft)', letterSpacing: '0.04em',
+          }}>{ebertStars(ebert)}</span>
+          <Mono size={9} dim>{ebert} / 4</Mono>
+        </a>
+      )}
     </div>
   )
 }

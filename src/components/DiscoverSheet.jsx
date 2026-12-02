@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom'
 import { Cover, Mono, btnGhost, btnPrimary } from './primitives'
 import { TypeIcon } from './TypeIcon'
 import { metaFor } from '../lib/meta'
+import { rtLookup } from '../lib/justwatch'
 import { fetchWatchProviders, fetchTrailerUrl, youtubeSearchUrl, nytLine } from '../lib/discover'
 
 // The sheet behind a tapped Discover tile: what it is, where it streams, and
@@ -26,6 +27,7 @@ function asCoverItem(entry) {
 export const DiscoverSheet = ({ entry, unreleased, inLibrary, onClose, onQueue, onDownload }) => {
   const [providers, setProviders] = useState(null) // null = still looking
   const [trailer, setTrailer] = useState(null)     // TMDB's best YouTube trailer
+  const [rt, setRt] = useState(undefined)          // undefined = looking, null = none
   const [queueState, setQueueState] = useState('idle') // idle | busy | done
   const [dlState, setDlState] = useState('idle')       // idle | busy | done | duplicate | error
   const [error, setError] = useState(null)
@@ -40,6 +42,7 @@ export const DiscoverSheet = ({ entry, unreleased, inLibrary, onClose, onQueue, 
   useEffect(() => {
     setProviders(null)
     setTrailer(null)
+    setRt(undefined)
     setQueueState('idle')
     setDlState('idle')
     setError(null)
@@ -51,6 +54,12 @@ export const DiscoverSheet = ({ entry, unreleased, inLibrary, onClose, onQueue, 
     fetchTrailerUrl(entry.facts?.tmdb_id, entry.type)
       .then((u) => { if (live) setTrailer(u) })
       .catch(() => { if (live) setTrailer(null) })
+    const f0 = entry.facts || {}
+    if (entry.type === 'movie' || entry.type === 'tv') {
+      rtLookup(entry.title, f0.release_year || f0.first_air_year)
+        .then((r) => { if (live) setRt(r) })
+        .catch(() => { if (live) setRt(null) })
+    } else setRt(null)
     return () => { live = false }
   }, [entry])
 
@@ -59,10 +68,6 @@ export const DiscoverSheet = ({ entry, unreleased, inLibrary, onClose, onQueue, 
   const f = entry.facts || {}
   const year = f.release_year || f.first_air_year || null
   const meta = [metaFor(entry.type).spine, year, f.genre].filter(Boolean).join(' · ')
-  // TMDB's 0–10 average, shown as a 0–100 the way the rest of Cue shows scores.
-  const score = typeof f.tmdb_vote === 'number' && f.tmdb_vote > 0
-    ? Math.round(f.tmdb_vote * 10)
-    : null
 
   const queue = async () => {
     setQueueState('busy')
@@ -136,14 +141,20 @@ export const DiscoverSheet = ({ entry, unreleased, inLibrary, onClose, onQueue, 
               fontFamily: 'var(--display)', fontWeight: 700,
               fontSize: 22, lineHeight: 1.1, color: 'var(--text)', textWrap: 'balance',
             }}>{entry.title}</div>
-            {score != null && (
-              <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+            {/* Rotten Tomatoes is the only score that matters here. */}
+            {rt && (
+              <div style={{ display: 'flex', alignItems: 'baseline', gap: 7 }}>
                 <span style={{
-                  width: 6, height: 6, borderRadius: '50%',
-                  background: score >= 60 ? 'var(--signal)' : 'var(--muted)',
-                }} />
-                <Mono size={9} dim>{score}% on TMDB</Mono>
+                  fontFamily: 'var(--display)', fontWeight: 700, fontSize: 22, lineHeight: 1,
+                  color: rt.critics >= 60 ? 'var(--signal)' : 'var(--muted)',
+                }}>{rt.critics}%</span>
+                <Mono size={9} dim>
+                  {rt.certified ? 'Certified Fresh' : rt.critics >= 60 ? 'Fresh' : 'Rotten'} · Rotten Tomatoes
+                </Mono>
               </div>
+            )}
+            {rt === null && (entry.type === 'movie' || entry.type === 'tv') && (
+              <Mono size={9} dim>No Tomatometer yet</Mono>
             )}
             {inLibrary && (
               <Mono size={9} style={{ color: 'var(--signal)' }}>Already in your library</Mono>

@@ -3,7 +3,7 @@
 
 import { useEffect, useState } from 'react'
 import {
-  Cover, Mono, PickCard, RatingDots, RatingPicker, RottenScore, WatchOn,
+  Cover, Mono, PickCard, RatingDots, RatingPicker, CriticScores, WatchOn,
   btnGhost, btnPrimary, btnTextChip, posterFrame,
 } from './primitives'
 import { metaFor, ratingTone } from '../lib/meta'
@@ -443,6 +443,18 @@ export const ItemDetail = ({
             </div>
           </div>
 
+          {/* The scores lead: Tomatometer is the one number that decides it. */}
+          {(item.type === 'movie' || item.type === 'tv') && (
+            <CriticScores
+              critics={ext.rt_critics}
+              certified={ext.rt_certified}
+              estimated={ext.rt_estimated}
+              ebert={item.type === 'movie' ? ext.ebert_stars : null}
+              title={item.title}
+              year={ext.release_year || ext.first_air_year}
+            />
+          )}
+
           <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
             {!readOnly && (
               <button onClick={runEnrich} disabled={enriching} style={{
@@ -535,9 +547,6 @@ export const ItemDetail = ({
             )}
           </div>
 
-          {(item.type === 'movie' || item.type === 'tv') && (ext.rt_critics != null || ext.rt_audience != null) && (
-            <RottenScore critics={ext.rt_critics} audience={ext.rt_audience} />
-          )}
           {(item.type === 'movie' || item.type === 'tv') && ext.streaming_on && (
             <WatchOn services={ext.streaming_on} />
           )}
