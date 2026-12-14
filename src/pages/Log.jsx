@@ -220,6 +220,12 @@ const YearView = ({ dated, undatedCount, typeFilter, onSetType, statTypes, partn
     partner && r.together > 0 && `${r.together} with ${partner}`,
   ].filter(Boolean)
   const monthItems = month == null ? [] : r.items.filter((i) => i._day.getMonth() === month)
+  // Favorites already put these posters on screen; the grid below them is
+  // everything else, so nothing shows twice. Only the favorites actually
+  // visible are left out, so a collapsed list never hides a title.
+  const shownLoved = allLoved ? r.loved : r.loved.slice(0, 9)
+  const shownLovedIds = new Set(shownLoved.map((i) => i.id))
+  const rest = r.items.filter((i) => !shownLovedIds.has(i.id))
   const lastMonth = y === now.getFullYear() ? now.getMonth() : 11
 
   return (
@@ -281,7 +287,7 @@ const YearView = ({ dated, undatedCount, typeFilter, onSetType, statTypes, partn
                     onRight={r.loved.length > 9 ? () => setAllLoved((v) => !v) : undefined}
                   />
                   <div style={{ ...posterGrid, paddingTop: 12 }}>
-                    {(allLoved ? r.loved : r.loved.slice(0, 9)).map((i) => <Card key={i.id} item={i} onClick={() => onOpenItem && onOpenItem(i)} />)}
+                    {shownLoved.map((i) => <Card key={i.id} item={i} onClick={() => onOpenItem && onOpenItem(i)} />)}
                   </div>
                 </section>
               )}
@@ -310,12 +316,14 @@ const YearView = ({ dated, undatedCount, typeFilter, onSetType, statTypes, partn
                 </section>
               )}
 
-              <section>
-                <SectionHead title={`Everything, ${y}`} right={r.total} />
-                <div style={{ ...posterGrid, paddingTop: 12 }}>
-                  {r.items.map((i) => <Card key={i.id} item={i} onClick={() => onOpenItem && onOpenItem(i)} />)}
-                </div>
-              </section>
+              {rest.length > 0 && (
+                <section>
+                  <SectionHead title={shownLoved.length ? `Everything else, ${y}` : `Everything, ${y}`} right={rest.length} />
+                  <div style={{ ...posterGrid, paddingTop: 12 }}>
+                    {rest.map((i) => <Card key={i.id} item={i} onClick={() => onOpenItem && onOpenItem(i)} />)}
+                  </div>
+                </section>
+              )}
             </>
           )}
         </>

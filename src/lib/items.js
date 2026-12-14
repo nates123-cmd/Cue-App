@@ -14,6 +14,7 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { supabase } from './supabase'
+import { findDuplicate, pickMediaTarget } from './dupes'
 
 // Normalize legacy values to Cue's media types. Unknown types collapse to
 // 'article' (most generic — text-cover renderer, no type-specific extension).
@@ -184,33 +185,28 @@ export function useItems() {
       const mediaRows = (mediaRes.data || []).filter((m) => m.format !== 'restaurant')
 
       const recs = recRows.map(recToItem)
-      const recTitles = new Set(recs.map((r) => r.title.toLowerCase().trim()))
 
-      // Attach latest media_entry rating/note to matching rec
-      const mediaByTitle = new Map()
-      for (const m of mediaRows) {
-        const key = (m.title || '').toLowerCase().trim()
-        const prev = mediaByTitle.get(key)
-        if (!prev || (m.consumed_date || '') > (prev.consumed_date || '')) {
-          mediaByTitle.set(key, m)
+      // Each Ink log entry attaches to ONE library row of the same type (see
+      // pickMediaTarget); entries with no such row stay as read-only items.
+      // Newest entry first, so a row's rating/note come from its latest log.
+      const entries = mediaRows
+        .map((m) => ({ m, title: m.title, type: normalizeType(m.format), extension: {} }))
+        .sort((a, b) => (b.m.consumed_date || '').localeCompare(a.m.consumed_date || ''))
+      const claimed = new Set()
+      const orphanMedia = []
+      for (const e of entries) {
+        const r = pickMediaTarget(recs, e)
+        if (!r) { orphanMedia.push(mediaToItem(e.m)); continue }
+        if (claimed.has(r.id)) continue
+        claimed.add(r.id)
+        const m = e.m
+        if (m.rating != null) r.rating = m.rating
+        if (m.note) r.notes = m.note
+        if (!r.finished_at && m.consumed_date) {
+          r.finished_at = `${m.consumed_date}T12:00:00Z`
+          r.status = 'done'
         }
       }
-      for (const r of recs) {
-        const m = mediaByTitle.get(r.title.toLowerCase().trim())
-        if (m) {
-          if (m.rating != null) r.rating = m.rating
-          if (m.note) r.notes = m.note
-          if (!r.finished_at && m.consumed_date) {
-            r.finished_at = `${m.consumed_date}T12:00:00Z`
-            r.status = 'done'
-          }
-        }
-      }
-
-      // media_entries without matching rec → read-only done items
-      const orphanMedia = mediaRows
-        .filter((m) => !recTitles.has((m.title || '').toLowerCase().trim()))
-        .map(mediaToItem)
 
       const all = [...recs, ...orphanMedia]
         .sort((a, b) => (b.created_at || '').localeCompare(a.created_at || ''))
@@ -225,8 +221,20 @@ export function useItems() {
 
   useEffect(() => { reload() }, [reload])
 
-  // All adds go into recommendations.
+  // All adds go into recommendations — unless the thing is already in the
+  // library. Then nothing new is written: the existing row moves to the top of
+  // the Library (its created_at becomes now, which is what "recent" sorts by)
+  // and comes back flagged `_duplicate` so the caller can say so.
   const addItem = useCallback(async (draft) => {
+    const dup = findDuplicate(itemsRef.current, draft)
+    if (dup) {
+      const created_at = new Date().toISOString()
+      const moved = { ...dup, created_at }
+      setItems((prev) => [moved, ...prev.filter((i) => i.id !== dup.id)])
+      const { error } = await supabase.from('recommendations').update({ created_at }).eq('id', dup.id)
+      if (error) console.warn('move-to-top failed', error)
+      return { ...moved, _duplicate: true }
+    }
     const row = {
       title: draft.title,
       media_type: draft.type,
