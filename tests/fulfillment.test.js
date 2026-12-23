@@ -69,6 +69,7 @@ describe('legBadge — device progress leg (cue-finish daemon)', () => {
     expect(fulfillmentBadges(item).map((b) => b.key)).toEqual(['ebook', 'audiobook', 'place', 'progress'])
     item.fulfillment.progress = { state: 'done', source: 'kindle' }
     expect(isFullyFulfilled(item)).toBe(true)
+  })
 })
 
 describe('legBadge — blocked', () => {
