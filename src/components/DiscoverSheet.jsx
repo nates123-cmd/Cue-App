@@ -3,7 +3,8 @@ import { createPortal } from 'react-dom'
 import { Cover, Mono, btnGhost, btnPrimary } from './primitives'
 import { TypeIcon } from './TypeIcon'
 import { metaFor } from '../lib/meta'
-import { fetchWatchProviders, fetchTrailerUrl, youtubeSearchUrl } from '../lib/discover'
+import { rtLookup } from '../lib/justwatch'
+import { fetchWatchProviders, fetchTrailerUrl, youtubeSearchUrl, nytLine } from '../lib/discover'
 
 // The sheet behind a tapped Discover tile: what it is, where it streams, and
 // the two things Cue can do with it — put it in the queue, or send it to the
@@ -26,6 +27,7 @@ function asCoverItem(entry) {
 export const DiscoverSheet = ({ entry, unreleased, inLibrary, onClose, onQueue, onDownload }) => {
   const [providers, setProviders] = useState(null) // null = still looking
   const [trailer, setTrailer] = useState(null)     // TMDB's best YouTube trailer
+  const [rt, setRt] = useState(undefined)          // undefined = looking, null = none
   const [queueState, setQueueState] = useState('idle') // idle | busy | done
   const [dlState, setDlState] = useState('idle')       // idle | busy | done | duplicate | error
   const [error, setError] = useState(null)
@@ -40,6 +42,7 @@ export const DiscoverSheet = ({ entry, unreleased, inLibrary, onClose, onQueue, 
   useEffect(() => {
     setProviders(null)
     setTrailer(null)
+    setRt(undefined)
     setQueueState('idle')
     setDlState('idle')
     setError(null)
@@ -51,6 +54,12 @@ export const DiscoverSheet = ({ entry, unreleased, inLibrary, onClose, onQueue, 
     fetchTrailerUrl(entry.facts?.tmdb_id, entry.type)
       .then((u) => { if (live) setTrailer(u) })
       .catch(() => { if (live) setTrailer(null) })
+    const f0 = entry.facts || {}
+    if (entry.type === 'movie' || entry.type === 'tv') {
+      rtLookup(entry.title, f0.release_year || f0.first_air_year)
+        .then((r) => { if (live) setRt(r) })
+        .catch(() => { if (live) setRt(null) })
+    } else setRt(null)
     return () => { live = false }
   }, [entry])
 
@@ -59,10 +68,6 @@ export const DiscoverSheet = ({ entry, unreleased, inLibrary, onClose, onQueue, 
   const f = entry.facts || {}
   const year = f.release_year || f.first_air_year || null
   const meta = [metaFor(entry.type).spine, year, f.genre].filter(Boolean).join(' · ')
-  // TMDB's 0–10 average, shown as a 0–100 the way the rest of Cue shows scores.
-  const score = typeof f.tmdb_vote === 'number' && f.tmdb_vote > 0
-    ? Math.round(f.tmdb_vote * 10)
-    : null
 
   const queue = async () => {
     setQueueState('busy')
@@ -116,7 +121,7 @@ export const DiscoverSheet = ({ entry, unreleased, inLibrary, onClose, onQueue, 
         animation: 'sheet-in 280ms cubic-bezier(0.2,0.7,0.2,1)',
       }}>
         <div style={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', gap: 10 }}>
-          <Mono size={9} dim>{unreleased ? 'Not out yet' : 'From the feed'}</Mono>
+          <Mono size={9} dim>{f.nyt ? 'NYT pick' : unreleased ? 'Not out yet' : 'From the feed'}</Mono>
           <button onClick={onClose} style={{ ...btnGhost, padding: '6px 10px', fontSize: 12 }}>Close</button>
         </div>
 
@@ -136,14 +141,20 @@ export const DiscoverSheet = ({ entry, unreleased, inLibrary, onClose, onQueue, 
               fontFamily: 'var(--display)', fontWeight: 700,
               fontSize: 22, lineHeight: 1.1, color: 'var(--text)', textWrap: 'balance',
             }}>{entry.title}</div>
-            {score != null && (
-              <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+            {/* Rotten Tomatoes is the only score that matters here. */}
+            {rt && (
+              <div style={{ display: 'flex', alignItems: 'baseline', gap: 7 }}>
                 <span style={{
-                  width: 6, height: 6, borderRadius: '50%',
-                  background: score >= 60 ? 'var(--signal)' : 'var(--muted)',
-                }} />
-                <Mono size={9} dim>{score}% on TMDB</Mono>
+                  fontFamily: 'var(--display)', fontWeight: 700, fontSize: 22, lineHeight: 1,
+                  color: rt.critics >= 60 ? 'var(--signal)' : 'var(--muted)',
+                }}>{rt.critics}%</span>
+                <Mono size={9} dim>
+                  {rt.certified ? 'Certified Fresh' : rt.critics >= 60 ? 'Fresh' : 'Rotten'} · Rotten Tomatoes
+                </Mono>
               </div>
+            )}
+            {rt === null && (entry.type === 'movie' || entry.type === 'tv') && (
+              <Mono size={9} dim>No Tomatometer yet</Mono>
             )}
             {inLibrary && (
               <Mono size={9} style={{ color: 'var(--signal)' }}>Already in your library</Mono>
@@ -164,6 +175,32 @@ export const DiscoverSheet = ({ entry, unreleased, inLibrary, onClose, onQueue, 
             </a>
           </div>
         </div>
+
+        {/* NYT picks lead with why the Times picked it, then where and when. */}
+        {f.nyt && (
+          <div style={{
+            display: 'flex', flexDirection: 'column', gap: 6,
+            paddingLeft: 10, borderLeft: '2px solid var(--signal)',
+          }}>
+            {f.nyt.note && (
+              <p style={{
+                margin: 0, fontFamily: 'var(--display)', fontStyle: 'italic',
+                fontSize: 15, lineHeight: 1.4, color: 'var(--text)',
+              }}>{f.nyt.note}</p>
+            )}
+            <div style={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', gap: 10 }}>
+              {nytLine(f.nyt) && <Mono size={9} dim>{nytLine(f.nyt)}</Mono>}
+              {f.nyt.source && (
+                <a
+                  href={f.nyt.source}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  style={{ fontFamily: 'var(--ui)', fontSize: 9, letterSpacing: '0.08em', color: 'var(--text-soft)' }}
+                >NYT article ↗</a>
+              )}
+            </div>
+          </div>
+        )}
 
         {f.synopsis && (
           <p style={{

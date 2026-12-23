@@ -76,7 +76,7 @@ const RowLine = ({ row }) => (
           }} />
           enriching
         </>
-      ) : row.status === 'done' ? '✓ queued'
+      ) : row.status === 'done' ? (row.dup ? 'already added' : '✓ queued')
         : row.status === 'error' ? 'failed'
         : TYPE_META[row.type].label.toLowerCase()}
     </Mono>
@@ -118,8 +118,8 @@ export const BulkImport = ({ onAdd, defaultType = 'book', partner = 'Amanda', on
         enriched.recommended_by = row.recommended_by
         enriched.with = withPartner && partner ? [partner] : []
         enriched.status = 'queued'
-        await onAdd(enriched)
-        if (!cancelRef.current) patchRow(i, { status: 'done' })
+        const saved = await onAdd(enriched)
+        if (!cancelRef.current) patchRow(i, { status: 'done', dup: !!saved?._duplicate })
       } catch (e) {
         if (!cancelRef.current) patchRow(i, { status: 'error', error: (e?.message || 'error').slice(0, 80) })
       }

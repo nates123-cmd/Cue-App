@@ -8,6 +8,7 @@ import { useState } from 'react'
 import { TypeIcon } from './TypeIcon'
 import { fulfillmentBadges } from '../lib/fulfillment'
 import { metaFor, RATING_MAX, TYPE_META } from '../lib/meta'
+import { useEdition } from '../lib/EditionContext'
 
 // ── format / bucket helpers ─────────────────────────────────
 export function formatLength(item) {
@@ -368,43 +369,65 @@ export const Cover = ({ item }) => {
   return designed
 }
 
-// ── rotten tomatoes mini ─────────────────────────────────────
-export const RottenScore = ({ critics, audience }) => {
-  if (critics == null && audience == null) return null
-  const Stat = ({ label, value }) => {
-    if (value == null) return null
-    const fresh = value >= 60
-    return (
-      <div style={{ display: 'flex', flexDirection: 'column', gap: 6, flex: 1, minWidth: 0 }}>
-        <div style={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', gap: 8 }}>
-          <Mono size={9} dim>{label}</Mono>
-          <div style={{ display: 'flex', alignItems: 'baseline', gap: 4 }}>
-            <span style={{
-              fontFamily: 'var(--display)', fontWeight: 700, fontSize: 22,
-              lineHeight: 1, color: fresh ? 'var(--signal)' : 'var(--muted)', fontWeight: 400,
-            }}>{value}</span>
-            <Mono size={9} dim>%</Mono>
-          </div>
-        </div>
-        <div style={{ position: 'relative', height: 2, background: 'var(--hairline)', borderRadius: 1 }}>
-          <div style={{
-            position: 'absolute', inset: '0 auto 0 0',
-            width: `${value}%`, background: fresh ? 'var(--signal)' : 'var(--muted)',
-            borderRadius: 1,
-          }} />
-        </div>
-      </div>
-    )
-  }
+// ── critics: Rotten Tomatoes first, Roger Ebert when he reviewed it ──────
+// The Tomatometer is the headline number. `estimated` means it came from the
+// model's memory rather than JustWatch, so it gets a ≈ and says so.
+export const ebertStars = (n) => {
+  if (n == null) return ''
+  const full = Math.floor(n)
+  return '★'.repeat(full) + (n - full >= 0.5 ? '½' : '') || '0'
+}
+
+export const ebertSearchUrl = (title, year) =>
+  `https://www.google.com/search?q=${encodeURIComponent(`Roger Ebert review ${title || ''} ${year || ''}`.trim())}`
+
+export const CriticScores = ({ critics, certified, estimated, ebert, title, year }) => {
+  if (critics == null && ebert == null) return null
+  const fresh = critics != null && critics >= 60
+  const verdict = critics == null ? null
+    : certified ? 'Certified Fresh' : fresh ? 'Fresh' : 'Rotten'
+  const color = fresh ? 'var(--signal)' : 'var(--muted)'
   return (
     <div style={{
-      display: 'flex', gap: 18, padding: '12px 14px',
+      display: 'flex', alignItems: 'stretch', gap: 16, padding: '12px 14px',
       border: '1px solid var(--hairline)', borderRadius: 3,
       background: 'color-mix(in oklab, var(--paper) 50%, transparent)',
     }}>
-      <Stat label="Critics" value={critics} />
-      <span style={{ width: 1, background: 'var(--hairline)' }} />
-      <Stat label="Audience" value={audience} />
+      {critics != null && (
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 6, flex: 1.4, minWidth: 0 }}>
+          <Mono size={9} dim>Rotten Tomatoes</Mono>
+          <div style={{ display: 'flex', alignItems: 'baseline', gap: 8 }}>
+            <span style={{
+              fontFamily: 'var(--display)', fontWeight: 700, fontSize: 34,
+              lineHeight: 1, color,
+            }}>{estimated ? '≈' : ''}{critics}<span style={{ fontSize: 18 }}>%</span></span>
+            <Mono size={9} style={{ color }}>{verdict}</Mono>
+          </div>
+          <div style={{ position: 'relative', height: 2, background: 'var(--hairline)', borderRadius: 1 }}>
+            <div style={{
+              position: 'absolute', inset: '0 auto 0 0',
+              width: `${critics}%`, background: color, borderRadius: 1,
+            }} />
+          </div>
+          {estimated && <Mono size={8} dim>From memory, not a live lookup</Mono>}
+        </div>
+      )}
+      {critics != null && ebert != null && <span style={{ width: 1, background: 'var(--hairline)' }} />}
+      {ebert != null && (
+        <a
+          href={ebertSearchUrl(title, year)}
+          target="_blank"
+          rel="noopener noreferrer"
+          style={{ display: 'flex', flexDirection: 'column', gap: 6, flex: 1, minWidth: 0, textDecoration: 'none' }}
+        >
+          <Mono size={9} dim>Roger Ebert ↗</Mono>
+          <span style={{
+            fontFamily: 'var(--display)', fontSize: 24, lineHeight: 1,
+            color: ebert >= 3 ? 'var(--signal)' : 'var(--text-soft)', letterSpacing: '0.04em',
+          }}>{ebertStars(ebert)}</span>
+          <Mono size={9} dim>{ebert} / 4</Mono>
+        </a>
+      )}
     </div>
   )
 }
@@ -527,7 +550,9 @@ export const SharedMark = ({ item, partner = 'Amanda', size = 9 }) => {
 // it is also the accessible name.
 export const Card = ({ item, onClick }) => {
   const isActive = item.status === 'active'
-  const shared = (item.with || []).length > 0
+  // The login's partner, or null when that UI is switched off for them.
+  const partner = useEdition().partner || null
+  const shared = !!partner && (item.with || []).includes(partner)
   return (
     <div onClick={onClick} role="button" aria-label={item.title} style={{
       cursor: 'pointer', display: 'flex', flexDirection: 'column', gap: 6, minWidth: 0,
@@ -548,7 +573,7 @@ export const Card = ({ item, onClick }) => {
           <Mono size={8.5} style={{ color: 'var(--signal)', fontWeight: 600 }}>Now</Mono>
         ) : null}
         <span style={{ flex: 1 }} />
-        {shared && <SharedMark item={item} size={8.5} />}
+        {shared && <SharedMark item={item} partner={partner} size={8.5} />}
       </div>
       <FulfillmentPills item={item} compact max={2} />
     </div>
@@ -584,8 +609,9 @@ export const ProgressCard = ({ item, onBump, onFinish }) => {
   } else if (item.type === 'tv') {
     const cur = ((ext.current_season || 1) - 1) * (ext.episodes_total / (ext.seasons || 1)) + (ext.current_episode || 0)
     progress = {
-      current: `S${ext.current_season} · E${ext.current_episode}`,
-      total: `of ${ext.seasons} season${ext.seasons > 1 ? 's' : ''}`,
+      // Rows that were never bumped carry none of these; say S1 E0, not "Sundefined".
+      current: `S${ext.current_season || 1} · E${ext.current_episode || 0}`,
+      total: ext.seasons ? `of ${ext.seasons} season${ext.seasons > 1 ? 's' : ''}` : '',
       pct: ext.episodes_total ? cur / ext.episodes_total : 0,
       label: 'episode',
     }

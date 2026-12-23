@@ -13,7 +13,7 @@ import { FinishSheet } from './components/FinishSheet'
 import { PushModeSheet } from './components/PushModeSheet'
 import { RecsPage } from './pages/Recs'
 import { LibraryPage } from './pages/Library'
-import { ActivePage } from './pages/Active'
+import { LogPage } from './pages/Log'
 
 export default function App() {
   const [page, setPage] = useState('library')
@@ -24,6 +24,7 @@ export default function App() {
   const [now, setNow] = useState(() => new Date())
   const [finishTarget, setFinishTarget] = useState(null) // item awaiting rating+notes
   const [backfillStatus, setBackfillStatus] = useState(null) // { index, total, title }
+  const [dupNotice, setDupNotice] = useState(null) // the existing item a re-add bumped
 
   // Per-login chrome preferences (which media types to show, co-viewing
   // partner). null until the one-shot read lands; the pages wait for it so a
@@ -118,7 +119,19 @@ export default function App() {
   // ── mutations ─────────────────────────────────────────────
   // Used by both the Capture FAB sheet and the Recs "Queue" confirm. Stays on
   // the current page (the FAB sheet closes itself; Recs keeps its batch up).
-  const onAdd = async (draft) => await addItem(draft)
+  // A re-add of something already in the library writes nothing new: addItem
+  // moves the existing row to the top and flags it, and this says so.
+  const onAdd = async (draft) => {
+    const item = await addItem(draft)
+    if (item?._duplicate) setDupNotice({ item, at: Date.now() })
+    return item
+  }
+
+  useEffect(() => {
+    if (!dupNotice) return
+    const id = setTimeout(() => setDupNotice(null), 4000)
+    return () => clearTimeout(id)
+  }, [dupNotice])
 
   // Open the Recs tab pre-seeded with this item ("More like this").
   const onMoreLikeThis = (item) => {
@@ -366,8 +379,8 @@ export default function App() {
               onToggleShortlist={toggleShortlist}
             />
           )}
-          {prefs && page === 'active' && (
-            <ActivePage
+          {prefs && page === 'log' && (
+            <LogPage
               items={items}
               onBump={onBump}
               onFinish={onFinishFromActive}
@@ -472,6 +485,34 @@ export default function App() {
           onClose={() => setFinishTarget(null)}
           onConfirm={onConfirmFinish}
         />
+
+        {dupNotice && (
+          <div
+            role="status"
+            onClick={() => { setOpenItem(dupNotice.item); setDupNotice(null) }}
+            style={{
+              position: 'fixed', left: '50%', transform: 'translateX(-50%)',
+              top: 'calc(14px + env(safe-area-inset-top, 0px))', zIndex: 120,
+              width: 'min(420px, calc(100% - 32px))', boxSizing: 'border-box',
+              display: 'flex', flexDirection: 'column', gap: 3,
+              padding: '11px 14px', borderRadius: 4, cursor: 'pointer',
+              background: 'var(--paper)', color: 'var(--text)',
+              borderLeft: '3px solid var(--signal)', boxShadow: '0 6px 24px rgba(0,0,0,0.35)',
+            }}
+          >
+            <span style={{
+              fontFamily: 'var(--ui)', fontSize: 11, letterSpacing: '0.08em', fontWeight: 600,
+              textTransform: 'uppercase', color: 'var(--signal)',
+            }}>Already added</span>
+            <span style={{
+              fontFamily: 'var(--display)', fontWeight: 700, fontSize: 16, lineHeight: 1.2,
+              overflow: 'hidden', whiteSpace: 'nowrap', textOverflow: 'ellipsis',
+            }}>{dupNotice.item.title}</span>
+            <span style={{ fontFamily: 'var(--ui)', fontSize: 12.5, color: 'var(--text-soft)' }}>
+              {dupNotice.item.status === 'done' ? 'You finished this. ' : dupNotice.item.status === 'active' ? 'You are in the middle of this. ' : ''}Moved to the top of your library.
+            </span>
+          </div>
+        )}
 
         <button onClick={signOut} title="Sign out" style={{
           position: 'fixed', top: 'calc(10px + env(safe-area-inset-top, 0px))', right: 10, zIndex: 30,
